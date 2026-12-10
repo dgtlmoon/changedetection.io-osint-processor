@@ -1,0 +1,66 @@
+name: Test with changedetection.io
+
+# The plugin is installed into changedetection.io's own images, :dev (built from every commit on its master
+# branch) and :latest (the newest release), the way a user installs it: EXTRA_PACKAGES at startup.
+#
+# Nothing tells this repository when changedetection.io changes a hook or a form, or bumps one of its
+# pinned packages. So this asks every day: a change there that breaks the plugin is seen within a day,
+# without a push here.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # One failing does not hide the result of the other
+      fail-fast: false
+      matrix:
+        tag: [dev, latest]
+    name: test (changedetection.io:${{ matrix.tag }})
+    env:
+      CDIO_IMAGE: dgtlmoon/changedetection.io:${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Get the image
+        run: |
+          docker pull "$CDIO_IMAGE"
+          # Which build this was, for when a run that passed yesterday fails today
+          docker image inspect "$CDIO_IMAGE" --format 'Image {{index .RepoDigests 0}}, created {{.Created}}'
+          # A copy is mounted, pip builds in the directory it is given
+          cp -r "$GITHUB_WORKSPACE" /tmp/plugin
+
+      - name: Installing the plugin leaves changedetection.io's packages as they were
+        run: |
+          # A requirement of the plugin that does not agree with what the app pins makes pip replace the app's
+          # package (cryptography was downgraded this way), and the app is left with broken requirements.
+          docker run --rm --entrypoint pip3 "$CDIO_IMAGE" freeze 2>/dev/null | LC_ALL=C sort > before.txt
+          docker run --rm -v /tmp/plugin:/plugin -e EXTRA_PACKAGES=/plugin "$CDIO_IMAGE" bash -c 'pip3 freeze 2>/dev/null > /tmp/after.txt; pip3 check > /tmp/check.txt 2>&1; echo "check=$?" >> /tmp/check.txt; cat /tmp/after.txt; echo ----; cat /tmp/check.txt' > out.txt
+          sed -n '1,/^----$/p' out.txt | sed '$d' | grep -E '^[A-Za-z0-9_.-]+==' | LC_ALL=C sort > after.txt
+          sed -n '/^----$/,$p' out.txt | sed '1d' > check.txt
+          cat check.txt
+          # A package of the image that has another version now, or is gone
+          changed=$(LC_ALL=C comm -23 before.txt after.txt | grep -E '^[A-Za-z0-9_.-]+==' || true)
+          if [ -n "$changed" ]; then
+            echo "Installing the plugin changed these packages of changedetection.io:"
+            echo "$changed"
+            exit 1
+          fi
+          grep -q '^check=0$' check.txt
+
+      - name: changedetection.io's own tests of the plugin
+        run: |
+          # tests/plugins/test_processor.py is in the image: the plugin is offered, a watch that uses it is
+          # checked, and (in the versions that have that test) its settings come back in the edit form as saved.
+          docker run --rm -v /tmp/plugin:/plugin -e EXTRA_PACKAGES=/plugin "$CDIO_IMAGE" \
+            bash -c 'cd changedetectionio; pytest -vv -W ignore tests/plugins/test_processor.py'

@@ -86,7 +86,7 @@ Uncomment and/or add this package to the `EXTRA_PACKAGES` var in `docker-compose
 pip3 install changedetection.io-osint-processor
 ```
 
-**⚠️ Note:** Requires `cryptography>=43,<45` for sslyze compatibility.
+**Note:** `sslyze` decides which `cryptography` versions work. Version 0.0.4 and older of this plugin asked for `cryptography<45` themselves, which downgraded the one changedetection.io ships with: use a newer version.
 
 ### 🔒 SOCKS5 Proxy Support
 
@@ -221,7 +221,7 @@ Status: ✓ All checks passed
 
 ## 🐛 Troubleshooting
 
-**Cryptography Conflicts:** `pip install 'cryptography>=43,<45'`
+**Cryptography Conflicts:** (`authlib requires cryptography>=45` and similar after installing) come from version 0.0.4 and older of this plugin. Upgrade it, then put back what changedetection.io needs: `pip install --upgrade changedetection.io-osint-processor changedetection.io`
 
 **TLS Scan Failures:** Normal for HTTP-only sites, IPs without TLS, or closed ports
 
