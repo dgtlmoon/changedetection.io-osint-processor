@@ -23,10 +23,11 @@ setup(
         # Note: changedetection.io not listed as it's the parent package
         'dnspython>=2.0.0',             # DNS queries (A, AAAA, MX, NS, TXT, SOA, CAA)
         'python-whois>=0.8.0',          # WHOIS lookups for domain reconnaissance
-        'sslyze>=6.0.0',                # Deep SSL/TLS certificate and cipher analysis
+        'sslyze>=7.0.1',                # Deep SSL/TLS certificate and cipher analysis. 7.0.1 takes cryptography up to 51
         'requests>=2.26.0',             # HTTP fingerprinting (already in changedetection.io)
         'mac-vendor-lookup>=0.1.12',    # MAC address vendor lookup from IEEE OUI database
-        'cryptography>=43,<45',         # Compatibility constraint: sslyze requires <45
+        # No cryptography line of its own: this package does not import it. Which versions are allowed
+        # is sslyze's to say, a second limit here downgraded the one changedetection.io pins.
         'python-socks[asyncio]>=2.0.0', # SOCKS5 proxy support for SSH/SMTP fingerprinting
     ],
     entry_points={
