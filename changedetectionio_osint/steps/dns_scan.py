@@ -6,7 +6,7 @@ import asyncio
 from loguru import logger
 from .base import ScanStep
 from .registry import register_step
-from .stable import sorted_dns_records
+from .stable import caa_record_text, sorted_dns_records
 
 
 @register_step
@@ -40,7 +40,7 @@ class DNSScanStep(ScanStep):
                         elif rtype == 'SOA':
                             results[rtype].append(f"{rdata.mname} {rdata.rname}")
                         elif rtype == 'CAA':
-                            results[rtype].append(f"{rdata.flags} {rdata.tag} {rdata.value}")
+                            results[rtype].append(caa_record_text(rdata))
                         else:
                             results[rtype].append(str(rdata))
                 except Exception as e:

@@ -70,3 +70,14 @@ def sorted_dns_records(record_type, records):
     load), which says nothing about the zone. In the report the order must not be a change.
     """
     return sorted(set(records), key=lambda record: _dns_record_sort_key(record_type, record))
+
+
+def caa_record_text(rdata):
+    """A CAA record the way a zone file has it: 0 issue "letsencrypt.org"
+
+    dnspython has the tag and the value as bytes, written out as they are they were b'issue' b'letsencrypt.org'.
+    """
+    def text(value):
+        return value.decode('utf-8', errors='replace') if isinstance(value, (bytes, bytearray)) else str(value)
+
+    return f'{rdata.flags} {text(rdata.tag)} "{text(rdata.value)}"'
