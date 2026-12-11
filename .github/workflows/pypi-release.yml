@@ -67,3 +67,8 @@ jobs:
         path: dist/
     - name: Publish distribution 📦 to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        # No Sigstore attestation with the upload: its transparency log (rekor.sigstore.dev) answered 500
+        # on every attempt to release 0.0.6, and the upload does not happen without it. The upload itself is
+        # still by trusted publishing. Take this out again to have attestations back.
+        attestations: false
