@@ -8,14 +8,14 @@
 
 Use the existing text filters built into [changedetection.io](https://github.com/dgtlmoon/changedetection.io) to trim out information you don't need and keep only what's relevant to you. Easily connect change alerts to Discord, Slack, email, and 90+ other notification backends, leveraging the awesomeness of changedetection.io's powerful notification system.
 
-<img src="docs/osint-use.png" style="max-width: 500px;" alt="Prepare to check DNS EMAIL WHOIS for changes and get alerts" title="Prepare to check DNS EMAIL WHOIS for changes and get alerts" >
+<img src="https://raw.githubusercontent.com/dgtlmoon/changedetection.io-osint-processor/master/docs/osint-use.png" width="500" alt="Prepare to check DNS EMAIL WHOIS for changes and get alerts" title="Prepare to check DNS EMAIL WHOIS for changes and get alerts" >
 
 1. Create a watch with URL: `https://example.com`
 2. Select processor: **OSINT Reconnaissance**
 
 Then see your full OSINT report as a text change which can be easily connected to Discord, email, ntfy, matrix, ms-teams, slack and 90+ other notifications.
 
-<img src="docs/osint-example-difference.png" style="max-width: 500px;" alt="Difference detected to IP address, routers, DNS etc"  title="Difference detected to IP address, routers, DNS etc">
+<img src="https://raw.githubusercontent.com/dgtlmoon/changedetection.io-osint-processor/master/docs/osint-example-difference.png" width="500" alt="Difference detected to IP address, routers, DNS etc"  title="Difference detected to IP address, routers, DNS etc">
 
 
 
@@ -58,7 +58,7 @@ Then see your full OSINT report as a text change which can be easily connected t
 
 _Example settings_
 
-<img src="docs/osint-changedetection-settings.png" style="max-width: 500px;" alt="OSINT changedetection.io settings page example" title="OSINT changedetection.io settings page example">
+<img src="https://raw.githubusercontent.com/dgtlmoon/changedetection.io-osint-processor/master/docs/osint-changedetection-settings.png" width="500" alt="OSINT changedetection.io settings page example" title="OSINT changedetection.io settings page example">
 
 #### Pro-tips:
 - Use the _"Only trigger when unique lines appear in all history"_ text filter setting to limit to new events 
@@ -136,7 +136,7 @@ The `h` in `socks5h://` forces hostname resolution through the SOCKS5 proxy, pre
 **⚠️ Important**: Only SOCKS5 proxies are supported. HTTP/HTTPS proxies will be rejected with an error message.
 
 ## 🚀 Quick Start
-<img src="docs/osint-use.png" style="max-width: 500px;" alt="Prepare to check DNS EMAIL WHOIS for changes and get alerts" title="Prepare to check DNS EMAIL WHOIS for changes and get alerts" >
+<img src="https://raw.githubusercontent.com/dgtlmoon/changedetection.io-osint-processor/master/docs/osint-use.png" width="500" alt="Prepare to check DNS EMAIL WHOIS for changes and get alerts" title="Prepare to check DNS EMAIL WHOIS for changes and get alerts" >
 
 1. Create a watch with URL: `https://example.com`
 2. Select processor: **OSINT Reconnaissance**
@@ -148,7 +148,7 @@ The `h` in `socks5h://` forces hostname resolution through the SOCKS5 proxy, pre
 ## 📊 Sample Output
 
 
-<img src="docs/osint-example-difference.png" style="max-width: 500px;" alt="Difference detected to IP address, routers, DNS etc"  title="Difference detected to IP address, routers, DNS etc">
+<img src="https://raw.githubusercontent.com/dgtlmoon/changedetection.io-osint-processor/master/docs/osint-example-difference.png" width="500" alt="Difference detected to IP address, routers, DNS etc"  title="Difference detected to IP address, routers, DNS etc">
 
 ```
 Target: https://example.com
