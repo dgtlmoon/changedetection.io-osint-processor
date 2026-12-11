@@ -5,6 +5,7 @@ Performs comprehensive DNS queries using configured DNS server
 
 import asyncio
 from loguru import logger
+from .stable import sorted_dns_records
 
 # SOCKS5 proxy support
 # DNS can use TCP on port 53, which works through SOCKS5
@@ -110,32 +111,8 @@ def format_dns_results(dns_results):
             if records:
                 lines.append(f"{rtype} Records:")
 
-                # Sort records based on type
-                if rtype == 'MX':
-                    # MX records: sort by priority (numeric), then alphabetically
-                    # Format: "10 mail.example.com."
-                    def mx_sort_key(mx_record):
-                        try:
-                            parts = mx_record.split(' ', 1)
-                            priority = int(parts[0])
-                            server = parts[1] if len(parts) > 1 else ''
-                            return (priority, server)
-                        except:
-                            return (999999, mx_record)
-
-                    sorted_records = sorted(records, key=mx_sort_key)
-
-                elif rtype == 'TXT':
-                    # TXT records: sort alphabetically
-                    sorted_records = sorted(records)
-
-                elif rtype == 'NS':
-                    # NS records: sort alphabetically for consistent ordering
-                    sorted_records = sorted(records)
-
-                else:
-                    # Other records: keep original order
-                    sorted_records = records
+                # In the same order on every check, whatever order the server answered in
+                sorted_records = sorted_dns_records(rtype, records)
 
                 # Output sorted records
                 for record in sorted_records:

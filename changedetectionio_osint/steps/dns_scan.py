@@ -6,6 +6,7 @@ import asyncio
 from loguru import logger
 from .base import ScanStep
 from .registry import register_step
+from .stable import sorted_dns_records
 
 
 @register_step
@@ -60,24 +61,8 @@ class DNSScanStep(ScanStep):
                 if records:
                     lines.append(f"{rtype} Records:")
 
-                    # Sort records based on type for consistent output
-                    if rtype == 'MX':
-                        # MX records: sort by priority (numeric), then alphabetically
-                        def mx_sort_key(mx_record):
-                            try:
-                                parts = mx_record.split(' ', 1)
-                                priority = int(parts[0])
-                                server = parts[1] if len(parts) > 1 else ''
-                                return (priority, server)
-                            except:
-                                return (999999, mx_record)
-                        sorted_records = sorted(records, key=mx_sort_key)
-                    elif rtype in ['NS', 'TXT']:
-                        # NS and TXT records: sort alphabetically for consistent ordering
-                        sorted_records = sorted(records)
-                    else:
-                        # Other records: keep original order
-                        sorted_records = records
+                    # In the same order on every check, whatever order the server answered in
+                    sorted_records = sorted_dns_records(rtype, records)
 
                     for record in sorted_records:
                         lines.append(f"  {record}")

@@ -82,6 +82,11 @@ async def scan_dnssec(hostname, dns_resolver, watch_uuid=None, update_signal=Non
                     if not results['algorithm']:
                         results['algorithm'] = algorithm
 
+                # "Key 1", "Key 2" in the report: the same key every time, not the order of this answer
+                results['keys'].sort(key=lambda key: (-key['flags'], key['key_tag']))
+                if results['keys']:
+                    results['algorithm'] = results['keys'][0]['algorithm']
+
                 logger.debug(f"Found {results['key_count']} DNSKEY records for {hostname}")
 
             except Exception as e:
@@ -132,6 +137,8 @@ async def scan_dnssec(hostname, dns_resolver, watch_uuid=None, update_signal=Non
                         'valid': is_valid,
                         'days_until_expiry': (expiration_time - now).days if is_valid else None
                     })
+
+                results['signatures'].sort(key=lambda sig: (sig['type_covered'], sig['key_tag'], sig['expiration']))
 
                 logger.debug(f"Found {results['rrsig_count']} RRSIG records for {hostname}")
 
