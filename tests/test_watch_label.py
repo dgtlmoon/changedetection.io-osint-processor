@@ -14,17 +14,16 @@ from changedetectionio_osint.watch import target_host
     ('https://news.ycombinator.com/', 'news.ycombinator.com'),
     ('http://127.0.0.1', '127.0.0.1'),
     ('HTTPS://Example.COM/Path?q=1#top', 'example.com'),
-    # A port that is not the scheme's own is part of what is scanned
-    ('https://example.com:8443/', 'example.com:8443'),
+    # Never the port: the scan is of the whole host
+    ('https://example.com:8443/', 'example.com'),
     ('https://example.com:443/', 'example.com'),
-    ('http://example.com:80/', 'example.com'),
-    ('http://example.com:443/', 'example.com:443'),
+    ('http://example.com:port/', 'example.com'),
     # Never the user and password of a URL
     ('https://user:s3cret@example.com/private', 'example.com'),
-    ('https://[2001:db8::1]:8443/', '[2001:db8::1]:8443'),
+    ('https://[2001:db8::1]:8443/', '[2001:db8::1]'),
     ('https://[2001:db8::1]/', '[2001:db8::1]'),
     # Nothing to call it by
-    ('', ''), (None, ''), ('not a url', ''), ('https://', ''), ('http://[bad', ''), ('http://example.com:port/', ''),
+    ('', ''), (None, ''), ('not a url', ''), ('https://', ''), ('http://[bad', ''),
 ])
 def test_target_host(url, host):
     assert target_host(url) == host

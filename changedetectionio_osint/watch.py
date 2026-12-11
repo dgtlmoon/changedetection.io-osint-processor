@@ -11,24 +11,23 @@ from changedetectionio.model.Watch import model as BaseWatch
 
 
 def target_host(url):
-    """The host a URL points at, the way it reads best in a list: "example.com", "example.com:8443".
+    """The host a URL points at, the way it reads best in a list: "example.com".
 
-    Without the scheme, path, or a user and password of the URL. '' when there is no host in it.
+    Only the host: no scheme, path, or user and password of the URL, and no port either. The scan is
+    of the whole host (DNS, WHOIS, mail, SSH ...), a port in the URL is one detail of it.
+    '' when there is no host in it.
     """
     try:
         parsed = urlparse(str(url or '').strip())
         host = parsed.hostname or ''
-        port = parsed.port
     except ValueError:
-        # Not a URL that can be taken apart ("http://[bad", a port that is no number)
+        # Not a URL that can be taken apart ("http://[bad")
         return ''
     if not host:
         return ''
     if ':' in host:
         # An IPv6 address, with its brackets as in the URL
         host = f'[{host}]'
-    if port and port != {'http': 80, 'https': 443}.get(parsed.scheme):
-        host = f'{host}:{port}'
     return host
 
 
