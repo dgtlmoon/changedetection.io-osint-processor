@@ -20,3 +20,13 @@ supports_text_filters_and_triggers = True
 supports_text_filters_and_triggers_elements = False
 supports_request_type = False
 
+
+
+def __getattr__(attribute):
+    # `Watch`, the Watch class changedetection.io uses for the watches of this processor (it looks for
+    # that name in this package). Imported when asked for, not with the package: the package is
+    # imported while changedetection.io loads its plugins, before its own model can be.
+    if attribute == 'Watch':
+        from .watch import Watch
+        return Watch
+    raise AttributeError(f"module {__name__!r} has no attribute {attribute!r}")

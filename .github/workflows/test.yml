@@ -68,5 +68,6 @@ jobs:
       - name: The plugin's own tests
         run: |
           # tests/ of this repository, with the plugin as it is installed in the image. No network.
+          # The app of the image is in /app, it is not an installed package: the tests that use it find it there.
           docker run --rm -v /tmp/plugin:/plugin -e EXTRA_PACKAGES=/plugin "$CDIO_IMAGE" \
-            bash -c 'cd /plugin; pytest -vv -W ignore -p no:cacheprovider tests/'
+            bash -c 'cd /plugin; PYTHONPATH="/app:$PYTHONPATH" pytest -vv -W ignore -p no:cacheprovider tests/'
