@@ -64,3 +64,9 @@ jobs:
           # checked, and (in the versions that have that test) its settings come back in the edit form as saved.
           docker run --rm -v /tmp/plugin:/plugin -e EXTRA_PACKAGES=/plugin "$CDIO_IMAGE" \
             bash -c 'cd changedetectionio; pytest -vv -W ignore tests/plugins/test_processor.py'
+
+      - name: The plugin's own tests
+        run: |
+          # tests/ of this repository, with the plugin as it is installed in the image. No network.
+          docker run --rm -v /tmp/plugin:/plugin -e EXTRA_PACKAGES=/plugin "$CDIO_IMAGE" \
+            bash -c 'cd /plugin; pytest -vv -W ignore -p no:cacheprovider tests/'

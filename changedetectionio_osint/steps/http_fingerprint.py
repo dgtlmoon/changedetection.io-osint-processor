@@ -11,6 +11,7 @@ import time
 import hashlib
 from urllib.parse import urlparse, urljoin, urlunparse
 from loguru import logger
+from .stable import stable_error, shown_header_value
 
 
 async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_signal=None):
@@ -215,7 +216,7 @@ async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_s
                                     server_fp_string = f"{cipher_info[0]}:{cipher_info[1]}:{cipher_info[2]}"
                                     fingerprint['server_cipher_fingerprint'] = hashlib.md5(server_fp_string.encode()).hexdigest()
                 except Exception as e:
-                    fingerprint['ssl_error'] = str(e)
+                    fingerprint['ssl_error'] = stable_error(e)
 
             # Cookies
             if response.cookies:
@@ -253,7 +254,7 @@ async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_s
             fingerprint['redirect_chain'] = redirect_chain
 
         except Exception as e:
-            fingerprint['error'] = str(e)
+            fingerprint['error'] = stable_error(e)
             logger.error(f"HTTP fingerprinting failed: {e}")
         finally:
             # Restore original getaddrinfo
@@ -288,10 +289,8 @@ def format_http_results(http_fingerprint, parsed_url):
         if http_fingerprint.get('security_headers'):
             lines.append("Security Headers:")
             for header, value in http_fingerprint['security_headers'].items():
-                # Truncate long CSP headers
-                if len(str(value)) > 100:
-                    value = str(value)[:100] + "..."
-                lines.append(f"  {header}: {value}")
+                # Without the nonce of this one response, and a long value (a CSP) is cut
+                lines.append(f"  {header}: {shown_header_value(value)}")
             lines.append("")
 
         # SERVER TLS Configuration (what the server chose)
@@ -334,19 +333,19 @@ def format_http_results(http_fingerprint, parsed_url):
 
         # Interesting headers
         headers = http_fingerprint.get('headers', {})
+        # Not here: X-Request-ID and X-Runtime are different on every response, and Expires is mostly
+        # "now + how long to cache it". Each would be a change on every check.
         interesting_headers = [
             'Content-Type', 'Content-Encoding', 'Transfer-Encoding',
-            'Cache-Control', 'Pragma', 'Expires', 'ETag', 'Last-Modified',
-            'Access-Control-Allow-Origin', 'Vary', 'X-Request-ID', 'X-Runtime'
+            'Cache-Control', 'Pragma', 'ETag', 'Last-Modified',
+            'Access-Control-Allow-Origin', 'Vary'
         ]
 
         found_headers = {h: headers[h] for h in interesting_headers if h in headers}
         if found_headers:
             lines.append("Notable Headers:")
             for header, value in found_headers.items():
-                if len(str(value)) > 100:
-                    value = str(value)[:100] + "..."
-                lines.append(f"  {header}: {value}")
+                lines.append(f"  {header}: {shown_header_value(value)}")
             lines.append("")
 
         # Cookies

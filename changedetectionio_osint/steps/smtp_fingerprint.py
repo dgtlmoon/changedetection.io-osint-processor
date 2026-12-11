@@ -8,6 +8,7 @@ import asyncio
 supports_socks5 = True
 import socket
 from loguru import logger
+from .stable import stable_error
 
 
 async def scan_smtp_mx_records(mx_records, dns_resolver, ports=[25, 587, 465], timeout=5, proxy_url=None, ehlo_hostname='localhost.localdomain', watch_uuid=None, update_signal=None):
@@ -81,7 +82,7 @@ async def scan_smtp_mx_records(mx_records, dns_resolver, ports=[25, 587, 465], t
                         'mx_hostname': hostname,
                         'priority': priority,
                         'ip_address': None,
-                        'error': f"DNS resolution failed: {e}",
+                        'error': f"DNS resolution failed: {stable_error(e)}",
                         'port_results': []
                     }
             target_host = ip_address
@@ -255,9 +256,9 @@ async def scan_smtp_mx_records(mx_records, dns_resolver, ports=[25, 587, 465], t
         except ConnectionRefusedError:
             result['error'] = f"Connection refused"
         except socket.gaierror as e:
-            result['error'] = f"DNS error: {e}"
+            result['error'] = f"DNS error: {stable_error(e)}"
         except Exception as e:
-            result['error'] = f"Connection error: {str(e)}"
+            result['error'] = f"Connection error: {stable_error(e)}"
             logger.debug(f"SMTP fingerprint error on {target_host}:{port}: {e}")
 
         return result

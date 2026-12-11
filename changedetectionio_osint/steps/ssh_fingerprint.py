@@ -10,6 +10,7 @@ import socket
 import hashlib
 import base64
 from loguru import logger
+from .stable import stable_error
 
 
 async def scan_ssh(hostname, port=22, timeout=5, proxy_url=None, watch_uuid=None, update_signal=None):
@@ -162,9 +163,9 @@ async def scan_ssh(hostname, port=22, timeout=5, proxy_url=None, watch_uuid=None
         except ConnectionRefusedError:
             results['error'] = f"Connection refused (port {port} closed or filtered)"
         except socket.gaierror as e:
-            results['error'] = f"DNS resolution failed: {e}"
+            results['error'] = f"DNS resolution failed: {stable_error(e)}"
         except Exception as e:
-            results['error'] = f"Connection error: {str(e)}"
+            results['error'] = f"Connection error: {stable_error(e)}"
             logger.debug(f"SSH fingerprint error: {e}")
 
         return results

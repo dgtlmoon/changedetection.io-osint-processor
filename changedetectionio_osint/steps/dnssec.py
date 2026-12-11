@@ -7,6 +7,7 @@ import asyncio
 # SOCKS5 proxy support: Requires DNS-over-TCP implementation (TODO: use dns.query.tcp with SOCKS5 socket)
 supports_socks5 = False
 from loguru import logger
+from .stable import stable_error
 from datetime import datetime
 
 
@@ -154,7 +155,7 @@ async def scan_dnssec(hostname, dns_resolver, watch_uuid=None, update_signal=Non
 
         except Exception as e:
             logger.error(f"DNSSEC validation error: {e}")
-            results['error'] = str(e)
+            results['error'] = stable_error(e)
             results['validation_status'] = 'error'
 
         return results
