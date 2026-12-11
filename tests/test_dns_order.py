@@ -54,3 +54,17 @@ def test_an_alias_and_a_record_given_twice():
     assert sorted_dns_records('A', ['10.0.0.1', '10.0.0.1']) == ['10.0.0.1']
     # A record that is not in the form it should be is still in the report
     assert sorted_dns_records('MX', ['mail.example.com.', '10 mail.example.com.']) == ['10 mail.example.com.', 'mail.example.com.']
+
+
+def test_a_caa_record_is_written_as_in_a_zone_file():
+    import dns.rdata
+    import dns.rdataclass
+    import dns.rdatatype
+
+    from changedetectionio_osint.steps.stable import caa_record_text
+
+    # dnspython has the tag and the value as bytes, they were written as b'issue' b'letsencrypt.org'
+    rdata = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.CAA, '0 issue "letsencrypt.org"')
+    assert caa_record_text(rdata) == '0 issue "letsencrypt.org"'
+    rdata = dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.CAA, '128 iodef "mailto:security@example.com"')
+    assert caa_record_text(rdata) == '128 iodef "mailto:security@example.com"'
