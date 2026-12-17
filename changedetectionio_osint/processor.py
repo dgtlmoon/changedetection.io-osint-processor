@@ -63,6 +63,12 @@ processor_weight = -50
 list_badge_text = "OSINT"
 
 
+def without_credentials(proxy_url):
+    """The URL of a proxy for the report, a log or an error: without its user and password."""
+    scheme, _sep, address = proxy_url.partition('://')
+    return f"{scheme}://{address.rpartition('@')[2]}"
+
+
 class perform_site_check(text_json_diff_processor):
     """
     OSINT Reconnaissance processor that extends text_json_diff.
@@ -86,6 +92,55 @@ class perform_site_check(text_json_diff_processor):
     - MODE = "serial" (default) or "parallel" (4-5x faster)
     - DNS_SERVER = "8.8.8.8" (used for all DNS operations)
     """
+
+    async def _proxy_url_for_this_check(self, preferred_proxy_id=None):
+        """
+        The SOCKS5 proxy to use as socks5://..., None when there is none.
+
+        changedetection.io calls call_browser() without a proxy, each processor asks for the one that is set
+        for the watch (or its group, or the system) itself.
+        """
+        if not preferred_proxy_id:
+            # Older versions of changedetection.io do not have this
+            if hasattr(self, '_proxy_for_this_check'):
+                preferred_proxy_id = self._proxy_for_this_check()
+            else:
+                preferred_proxy_id = self.datastore.get_preferred_proxy_for_watch(uuid=self.watch.get('uuid'))
+
+        if not preferred_proxy_id or preferred_proxy_id == 'no-proxy':
+            return None
+
+        proxy = (self.datastore.proxy_list or {}).get(preferred_proxy_id)
+        if not proxy:
+            # Never continue without it
+            raise ValueError(f"Proxy '{preferred_proxy_id}' is set for this watch but it does not exist")
+
+        proxy_url = (proxy.get('url') or '').strip()
+        if not proxy_url:
+            return None
+
+        # Both are the same here, the proxy always looks up the hostname
+        scheme, _sep, address = proxy_url.partition('://')
+        if scheme.lower() not in ('socks5', 'socks5h'):
+            # HTTP/HTTPS proxies don't work for raw socket operations (SSH, SMTP, DNS)
+            raise ValueError(
+                f"OSINT Reconnaissance processor only supports SOCKS5 proxies. "
+                f"Got '{without_credentials(proxy_url)}' but expected 'socks5://...'. "
+                f"HTTP/HTTPS proxies are not supported for raw socket operations (SSH, SMTP, DNS). "
+                f"Please configure a SOCKS5 proxy or use 'No proxy' for this watch."
+            )
+
+        # A proxy that was added in Settings may not be at a private address, unless that is allowed
+        if hasattr(self, 'settings_endpoints_checked'):
+            refused, _proxy_url, _browser_url = await asyncio.to_thread(
+                self.settings_endpoints_checked, self.datastore, preferred_proxy_id, None)
+            if refused:
+                raise ValueError(refused)
+
+        # python-socks only knows this name for it
+        proxy_url = f'socks5://{address}'
+        logger.info(f"Using SOCKS5 proxy '{without_credentials(proxy_url)}' for OSINT reconnaissance")
+        return proxy_url
 
     async def call_browser(self, preferred_proxy_id=None):
         """
@@ -141,22 +196,8 @@ class perform_site_check(text_json_diff_processor):
 
         port = parsed.port or (443 if parsed.scheme == 'https' else 80)
 
-        # Get proxy configuration if available
-        proxy_url = None
-        if preferred_proxy_id:
-            proxy_url = self.datastore.proxy_list.get(preferred_proxy_id).get('url')
-
-            # OSINT plugin ONLY supports SOCKS5 proxies
-            # HTTP/HTTPS proxies don't work for raw socket operations (SSH, SMTP, port scan)
-            if proxy_url and proxy_url.strip():  # Check if proxy is set and not empty
-                if not proxy_url.lower().startswith('socks5://'):
-                    raise ValueError(
-                        f"OSINT Reconnaissance processor only supports SOCKS5 proxies. "
-                        f"Got '{proxy_url}' but expected 'socks5://...'. "
-                        f"HTTP/HTTPS proxies are not supported for raw socket operations (SSH, SMTP, port scanning). "
-                        f"Please configure a SOCKS5 proxy or use 'No proxy' for this watch."
-                    )
-                logger.info(f"Using SOCKS5 proxy '{proxy_url}' for OSINT reconnaissance")
+        # None without a proxy. With one, nothing may go out except through it
+        proxy_url = await self._proxy_url_for_this_check(preferred_proxy_id)
 
         try:
             import dns.resolver
@@ -179,13 +220,11 @@ class perform_site_check(text_json_diff_processor):
             except ValueError:
                 # Not an IP address, needs DNS resolution
                 try:
-                    answers = dns_resolver.resolve(hostname, 'A')
-                    ip_address = str(answers[0])
+                    ip_address = (await asyncio.to_thread(dns_step.lookup, hostname, 'A', dns_resolver, proxy_url))[0]
                 except:
                     # Fallback to AAAA if no A record
                     try:
-                        answers = dns_resolver.resolve(hostname, 'AAAA')
-                        ip_address = str(answers[0])
+                        ip_address = (await asyncio.to_thread(dns_step.lookup, hostname, 'AAAA', dns_resolver, proxy_url))[0]
                     except Exception as dns_error:
                         # DNS resolution failed - continue with checks that don't require IP
                         dns_resolution_failed = True
@@ -203,8 +242,7 @@ class perform_site_check(text_json_diff_processor):
             if ip_address:
                 try:
                     rev_name = dns.reversename.from_address(ip_address)
-                    answers = dns_resolver.resolve(rev_name, 'PTR')
-                    reverse_dns = str(answers[0])
+                    reverse_dns = (await asyncio.to_thread(dns_step.lookup, rev_name, 'PTR', dns_resolver, proxy_url))[0]
                 except:
                     reverse_dns = "No PTR record"
 
@@ -529,7 +567,7 @@ class perform_site_check(text_json_diff_processor):
 
             # Show proxy if configured
             if proxy_url and proxy_url.strip():
-                header_lines.append(f"SOCKS5 Proxy: {proxy_url}")
+                header_lines.append(f"SOCKS5 Proxy: {without_credentials(proxy_url)}")
 
             # Add MAC address if available (local network only)
             if mac_data and not isinstance(mac_data, Exception) and mac_data.get('mac_address'):
