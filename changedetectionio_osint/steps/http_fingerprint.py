@@ -37,7 +37,7 @@ async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_s
 
         # Monkey-patch socket.getaddrinfo to use our custom DNS server
         # CRITICAL: Skip DNS monkey-patching when using SOCKS5 proxy to prevent DNS leaks
-        # SOCKS5 proxy should handle DNS resolution (use socks5h:// for remote DNS)
+        # SOCKS5 proxy should handle DNS resolution
         original_getaddrinfo = socket.getaddrinfo
 
         if not proxy_url or not proxy_url.strip():
@@ -72,7 +72,6 @@ async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_s
             socket.getaddrinfo = custom_getaddrinfo
         else:
             # When using SOCKS5 proxy: let proxy handle DNS resolution
-            # User should use socks5h:// (not socks5://) for remote DNS resolution
             logger.debug("SOCKS5 proxy configured - skipping DNS monkey-patch to prevent leaks")
 
         parsed = urlparse(url)
@@ -81,7 +80,9 @@ async def scan_http(url, dns_resolver, proxy_url=None, watch_uuid=None, update_s
         # Configure proxy if provided
         proxies = None
         if proxy_url:
-            proxies = {'http': proxy_url, 'https': proxy_url}
+            # socks5h: the proxy looks up the hostname. With socks5:// requests does that here, outside of the proxy
+            remote_dns_proxy_url = 'socks5h://' + proxy_url.partition('://')[2]
+            proxies = {'http': remote_dns_proxy_url, 'https': remote_dns_proxy_url}
 
         # Set realistic headers
         headers = {

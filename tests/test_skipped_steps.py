@@ -56,7 +56,7 @@ def report_of(monkeypatch, mode, url, proxy=None):
     check.watch = type('Watch', (dict,), {'link': url})(uuid='test')
     check.datastore = SimpleNamespace(proxy_list={'proxy': {'url': proxy}})
     check.fetcher = SimpleNamespace(headers=None, status_code=None)
-    asyncio.run(check.call_browser(preferred_proxy_id='proxy' if proxy else None))
+    asyncio.run(check.call_browser(preferred_proxy_id='proxy' if proxy else 'no-proxy'))
     return check.fetcher.content
 
 
