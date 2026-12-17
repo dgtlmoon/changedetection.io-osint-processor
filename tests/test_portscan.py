@@ -175,7 +175,8 @@ def test_the_report_of_a_check(monkeypatch, listening_port, mode, portscan_range
     check = object.__new__(processor.perform_site_check)
     check.watch = type('Watch', (dict,), {'link': 'http://127.0.0.1'})(uuid='test')
     check.fetcher = SimpleNamespace(headers=None, status_code=None)
-    asyncio.run(check.call_browser())
+    check.datastore = SimpleNamespace(proxy_list={'no-proxy': {'label': 'No proxy', 'url': ''}})
+    asyncio.run(check.call_browser(preferred_proxy_id='no-proxy'))
 
     assert 'Port Scan' in check.fetcher.content
     assert (f'{listening_port}: unknown' in check.fetcher.content) is reported
