@@ -12,6 +12,15 @@ import base64
 from loguru import logger
 from .stable import stable_error
 
+# In the name of a key exchange that a quantum computer can not break, such as mlkem768x25519-sha256 and
+# sntrup761x25519-sha512@openssh.com
+POST_QUANTUM_KEX = ('mlkem', 'ntru', 'kyber', 'frodo')
+
+
+def post_quantum_kex(algorithms):
+    """The key exchange algorithms that are post-quantum."""
+    return [alg for alg in algorithms if any(name in alg.lower() for name in POST_QUANTUM_KEX)]
+
 
 async def scan_ssh(hostname, port=22, timeout=5, proxy_url=None, watch_uuid=None, update_signal=None):
     """
@@ -112,10 +121,10 @@ async def scan_ssh(hostname, port=22, timeout=5, proxy_url=None, watch_uuid=None
                         # Read the rest of the packet
                         packet_data = await asyncio.wait_for(reader.readexactly(packet_length), timeout=timeout)
 
-                        # Parse SSH_MSG_KEXINIT (message type 20)
-                        if len(packet_data) > 1 and packet_data[0] == 20:
+                        # Parse SSH_MSG_KEXINIT (message type 20), the padding length is in front of the type
+                        if len(packet_data) > 1 and packet_data[1] == 20:
                             # Skip: padding_length(1) + message_type(1) + cookie(16)
-                            offset = 1 + 16
+                            offset = 1 + 1 + 16
 
                             # Helper to read name-list (4-byte length + comma-separated names)
                             def read_name_list(data, start_offset):
@@ -233,16 +242,16 @@ def format_ssh_results(ssh_results, port=22):
                 lines.append("    Security: ✓ Excellent (Ed25519 - modern, fast, secure)")
             elif 'ecdsa' in alg:
                 lines.append("    Security: ✓ Good (ECDSA - modern elliptic curve)")
-            elif 'rsa' in alg and 'sha256' in alg:
+            elif 'rsa' in alg and 'sha2-256' in alg:
                 lines.append("    Security: ✓ Good (RSA with SHA-256)")
-            elif 'rsa' in alg and 'sha512' in alg:
+            elif 'rsa' in alg and 'sha2-512' in alg:
                 lines.append("    Security: ✓ Good (RSA with SHA-512)")
+            elif 'ssh-rsa' == alg:
+                lines.append("    Security: ⚠ Legacy (ssh-rsa - being phased out)")
             elif 'rsa' in alg:
                 lines.append("    Security: ⚠ Acceptable (RSA - ensure >= 2048 bits)")
             elif 'dsa' in alg or 'dss' in alg:
                 lines.append("    Security: ✗ Weak (DSA - deprecated, insecure)")
-            elif 'ssh-rsa' == alg:
-                lines.append("    Security: ⚠ Legacy (ssh-rsa - being phased out)")
 
     # Key exchange algorithms
     if ssh_results.get('key_exchange_algorithms'):
@@ -267,7 +276,7 @@ def format_ssh_results(ssh_results, port=22):
                 lines.append("    ✗ RC4 (broken, should be disabled)")
             elif '3des' in alg.lower():
                 lines.append("    ⚠ 3DES (outdated, slow)")
-            elif 'chacha20' in alg.lower() or 'aes.*gcm' in alg.lower():
+            elif 'chacha20' in alg.lower() or 'gcm' in alg.lower():
                 lines.append("    ✓ Modern authenticated encryption")
         if len(ssh_results['encryption_algorithms']) > 5:
             lines.append(f"  ... and {len(ssh_results['encryption_algorithms']) - 5} more")
@@ -293,7 +302,7 @@ def format_ssh_results(ssh_results, port=22):
     has_issues = False
 
     if ssh_results.get('host_keys'):
-        weak_keys = [k for k in ssh_results['host_keys'] if 'dsa' in k['algorithm'].lower() or 'dss' in k['algorithm'].lower()]
+        weak_keys = [k for k in ssh_results['host_keys'] if 'dss' in k['algorithm'].lower()]  # ssh-dss, 'dsa' is in ecdsa too
         if weak_keys:
             lines.append("  ⚠ Disable weak DSA host keys")
             has_issues = True
@@ -304,7 +313,18 @@ def format_ssh_results(ssh_results, port=22):
             lines.append("  ⚠ Disable weak/legacy ciphers (CBC mode, 3DES, RC4)")
             has_issues = True
 
-    if not has_issues:
+    kex_algorithms = ssh_results.get('key_exchange_algorithms')
+    if kex_algorithms:
+        post_quantum = post_quantum_kex(kex_algorithms)
+        if post_quantum:
+            lines.append(f"  ✓ Post-quantum key exchange supported ({', '.join(post_quantum)})")
+        else:
+            lines.append("  ⚠ No post-quantum key exchange: sessions recorded today could be decrypted by a future quantum computer")
+            has_issues = True
+
+    if not kex_algorithms:
+        lines.append("  Not assessed, the algorithms of the server could not be read")
+    elif not has_issues:
         lines.append("  ✓ No obvious security issues detected")
 
     lines.append("")
