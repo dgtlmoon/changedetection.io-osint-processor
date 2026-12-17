@@ -50,7 +50,7 @@ Then see your full OSINT report as a text change which can be easily connected t
 
 **Application Layer**
 - HTTP Fingerprinting (headers, cookies, redirects, CDN/WAF detection)
-- Port Scanning (common service ports)
+- Port Scanning (common service ports, or all 65535 TCP ports)
 - OS Detection (TTL-based fingerprinting)
 - SSH Server Analysis (port 22)
 - SMTP Server Analysis (ports 25, 587, 465)
@@ -225,7 +225,7 @@ Status: ✓ All checks passed
 
 **TLS Scan Failures:** Normal for HTTP-only sites, IPs without TLS, or closed ports
 
-**Slow Scans:** Use Parallel mode, disable Port Scanning or Vulnerability Scanning
+**Slow Scans:** Use Parallel mode, disable Port Scanning (or set it to common ports) or Vulnerability Scanning
 
 ## 📄 License
 

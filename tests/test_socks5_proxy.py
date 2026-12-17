@@ -189,8 +189,13 @@ def test_changedetection_checks_through_its_proxy(tmp_path):
         try:
             wait_for('the app', lambda: urllib.request.urlopen(app, timeout=5).status == 200)
             uuid = json.loads(api('watch', url=f'http://{HOST}', processor='osint_recon', proxy='fake'))['uuid']
-            wait_for('the check', lambda: json.loads(api(f'watch/{uuid}'))['last_checked'])
-            watch = json.loads(api(f'watch/{uuid}'))
+
+            def finished():
+                # Not 'last_checked', that is set when a check starts
+                watch = json.loads(api(f'watch/{uuid}'))
+                return watch if watch['history_n'] or watch['last_error'] else None
+
+            watch = wait_for('the check', finished)
             assert not watch['last_error'], watch['last_error']
             report = api(f'watch/{uuid}/history/latest')
         finally:

@@ -63,6 +63,10 @@ processor_weight = -50
 list_badge_text = "OSINT"
 
 
+# For a check that scans all ports, see max_runtime_seconds
+ALL_PORTS_MAX_RUNTIME_SECONDS = 900
+
+
 def without_credentials(proxy_url):
     """The URL of a proxy for the report, a log or an error: without its user and password."""
     scheme, _sep, address = proxy_url.partition('://')
@@ -92,6 +96,18 @@ class perform_site_check(text_json_diff_processor):
     - MODE = "serial" (default) or "parallel" (4-5x faster)
     - DNS_SERVER = "8.8.8.8" (used for all DNS operations)
     """
+
+    @property
+    def max_runtime_seconds(self):
+        """
+        How long changedetection.io lets a check take, None is its own default (5 minutes).
+
+        All ports of a slow host take up to about 6 minutes (see steps/portscan.py), plus the other steps.
+        """
+        config = self.get_extra_watch_config('osint_recon.json')
+        if config.get('enable_portscan') and config.get('portscan_range') == 'all':
+            return ALL_PORTS_MAX_RUNTIME_SECONDS
+        return None
 
     async def _proxy_url_for_this_check(self, preferred_proxy_id=None):
         """
@@ -170,6 +186,7 @@ class perform_site_check(text_json_diff_processor):
         enable_tls = processor_config.get('enable_tls', True)
         tls_vulnerability_scan = processor_config.get('tls_vulnerability_scan', False)
         enable_portscan = processor_config.get('enable_portscan', False)
+        portscan_ports = portscan.ports_for_range(processor_config.get('portscan_range'))
         enable_traceroute = processor_config.get('enable_traceroute', True)
         enable_bgp = processor_config.get('enable_bgp', True)
         enable_os_detection = processor_config.get('enable_os_detection', True)
@@ -312,7 +329,7 @@ class perform_site_check(text_json_diff_processor):
                     elif using_socks5_proxy and not portscan.supports_socks5:
                         skipped_steps.append(("Port Scanning", "Raw socket port scanning not compatible with SOCKS5"))
                     else:
-                        scans['portscan'] = portscan.scan_ports(ip_address, None, watch_uuid, update_signal)
+                        scans['portscan'] = portscan.scan_ports(ip_address, portscan_ports, watch_uuid, update_signal)
 
                 # Traceroute
                 if enable_traceroute:
@@ -454,7 +471,7 @@ class perform_site_check(text_json_diff_processor):
                         skipped_steps.append(("Port Scanning", "Raw socket port scanning not compatible with SOCKS5"))
                         open_ports = None
                     else:
-                        open_ports = await portscan.scan_ports(ip_address, None, watch_uuid, update_signal)
+                        open_ports = await portscan.scan_ports(ip_address, portscan_ports, watch_uuid, update_signal)
                 else:
                     open_ports = None
 
@@ -632,7 +649,7 @@ class perform_site_check(text_json_diff_processor):
 
             # Port scan section
             if open_ports is not None and not isinstance(open_ports, Exception):
-                sections["Port Scan (Common Ports)"] = portscan.format_portscan_results(open_ports)
+                sections["Port Scan"] = portscan.format_portscan_results(open_ports)
 
             # OS detection section
             if os_data and not isinstance(os_data, Exception):
