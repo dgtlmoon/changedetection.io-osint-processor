@@ -13,6 +13,45 @@ from .stable import caa_record_text, sorted_dns_records
 supports_socks5 = True
 
 
+def query_through_socks5(query, dns_server, proxy_url, timeout=10):
+    """
+    Send a DNS query over TCP through the SOCKS5 proxy.
+
+    It never falls back to a direct query: that shows the DNS server who is asking, and for what.
+    """
+    import dns.query
+
+    try:
+        from python_socks.sync import Proxy
+    except ImportError:
+        logger.error("SOCKS5 proxy configured but 'python-socks' not installed - DNS query BLOCKED to prevent IP leak")
+        raise Exception("DNS-over-SOCKS5 requires 'python-socks' package. Install with: pip install 'python-socks[asyncio]'")
+
+    with Proxy.from_url(proxy_url).connect(dest_host=dns_server, dest_port=53, timeout=timeout) as socks_socket:
+        return dns.query.tcp(query, dns_server, sock=socks_socket, timeout=timeout)
+
+
+def lookup(name, rtype, dns_resolver, proxy_url=None):
+    """
+    The records of one type, as text. Raises when there are none.
+
+    Through the SOCKS5 proxy when there is one. Every lookup that is not a step of its own uses this,
+    dns_resolver.resolve() always asks the DNS server directly.
+    """
+    if not proxy_url:
+        return [str(rdata) for rdata in dns_resolver.resolve(name, rtype)]
+
+    import dns.message
+    import dns.rdatatype
+
+    response = query_through_socks5(dns.message.make_query(name, rtype), dns_resolver.nameservers[0], proxy_url)
+    wanted = dns.rdatatype.from_text(rtype)
+    records = [str(rdata) for rrset in response.answer if rrset.rdtype == wanted for rdata in rrset]
+    if not records:
+        raise LookupError(f"No {rtype} record for {name}")
+    return records
+
+
 async def scan_dns(hostname, dns_resolver, proxy_url=None, watch_uuid=None, update_signal=None):
     """
     Perform DNS reconnaissance on hostname
@@ -49,32 +88,7 @@ async def scan_dns(hostname, dns_resolver, proxy_url=None, watch_uuid=None, upda
                 # If proxy is configured, use TCP (works through SOCKS5)
                 # Otherwise, use UDP (faster)
                 if proxy_url and proxy_url.strip():
-                    try:
-                        # DNS-over-TCP through SOCKS5 proxy
-                        from python_socks.sync import Proxy
-                        from urllib.parse import urlparse
-                        import socket as sock_module
-
-                        # Parse proxy URL
-                        proxy = Proxy.from_url(proxy_url)
-
-                        # Create SOCKS5 connection to DNS server
-                        socks_socket = proxy.connect(dest_host=dns_server, dest_port=53)
-
-                        # Send DNS query over TCP through SOCKS5
-                        response = dns.query.tcp(query, dns_server, sock=socks_socket, timeout=5)
-
-                        # Close socket
-                        socks_socket.close()
-
-                    except ImportError:
-                        # CRITICAL: Do NOT fallback to direct connection - would leak real IP!
-                        logger.error("SOCKS5 proxy configured but 'python-socks' not installed - DNS query BLOCKED to prevent IP leak")
-                        raise Exception("DNS-over-SOCKS5 requires 'python-socks' package. Install with: pip install 'python-socks[asyncio]'")
-                    except Exception as e:
-                        # CRITICAL: Do NOT fallback to direct connection - would leak real IP!
-                        logger.error(f"DNS-over-TCP via SOCKS5 failed for {rtype}: {e} - query BLOCKED to prevent IP leak")
-                        raise
+                    response = query_through_socks5(query, dns_server, proxy_url)
                 else:
                     # Direct UDP query (no proxy)
                     response = dns.query.udp(query, dns_server, timeout=5)
