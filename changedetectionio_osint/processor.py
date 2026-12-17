@@ -258,32 +258,31 @@ class perform_site_check(text_json_diff_processor):
                 if dns_results and isinstance(dns_results, dict):
                     mx_records = dns_results.get('MX', [])
 
-                # Build list of remaining scans to run in parallel
+                # Build the remaining scans to run in parallel, by name: a step that is skipped is not in here,
+                # so a result can not be told by its position
                 # Check SOCKS5 compatibility for each scan
-                scans = []
+                scans = {}
 
                 # WHOIS
                 if enable_whois:
                     if using_socks5_proxy and not whois_lookup.supports_socks5:
                         skipped_steps.append(("WHOIS Lookup", "WHOIS protocol (port 43) not compatible with SOCKS5"))
                     else:
-                        scans.append(whois_lookup.scan_whois(hostname, watch_uuid, update_signal))
+                        scans['whois'] = whois_lookup.scan_whois(hostname, watch_uuid, update_signal)
 
                 # HTTP Fingerprinting
                 if enable_http:
                     if using_socks5_proxy and not http_fingerprint.supports_socks5:
                         skipped_steps.append(("HTTP Fingerprinting", "HTTP client does not support SOCKS5"))
                     else:
-                        scans.append(http_fingerprint.scan_http(url, dns_resolver, proxy_url, watch_uuid, update_signal))
+                        scans['http'] = http_fingerprint.scan_http(url, dns_resolver, proxy_url, watch_uuid, update_signal)
 
                 # TLS Analysis
                 if enable_tls and parsed.scheme == 'https':
                     if using_socks5_proxy and not tls_analysis.supports_socks5:
                         skipped_steps.append(("SSL/TLS Analysis", "Direct TLS connections not compatible with SOCKS5"))
                     else:
-                        scans.append(tls_analysis.scan_tls(hostname, port, watch_uuid, update_signal, tls_vulnerability_scan))
-                elif enable_tls:
-                    scans.append(asyncio.sleep(0))  # Placeholder for TLS when not HTTPS
+                        scans['tls'] = tls_analysis.scan_tls(hostname, port, watch_uuid, update_signal, tls_vulnerability_scan)
 
                 # Port Scanning
                 if enable_portscan:
@@ -292,7 +291,7 @@ class perform_site_check(text_json_diff_processor):
                     elif using_socks5_proxy and not portscan.supports_socks5:
                         skipped_steps.append(("Port Scanning", "Raw socket port scanning not compatible with SOCKS5"))
                     else:
-                        scans.append(portscan.scan_ports(ip_address, portscan_ports, watch_uuid, update_signal))
+                        scans['portscan'] = portscan.scan_ports(ip_address, portscan_ports, watch_uuid, update_signal)
 
                 # Traceroute
                 if enable_traceroute:
@@ -301,7 +300,7 @@ class perform_site_check(text_json_diff_processor):
                     elif using_socks5_proxy and not traceroute.supports_socks5:
                         skipped_steps.append(("Traceroute", "ICMP/UDP traceroute not compatible with SOCKS5"))
                     else:
-                        scans.append(traceroute.scan_traceroute(ip_address, dns_resolver, traceroute.TRACEROUTE_LAST_HOPS, watch_uuid, update_signal))
+                        scans['traceroute'] = traceroute.scan_traceroute(ip_address, dns_resolver, traceroute.TRACEROUTE_LAST_HOPS, watch_uuid, update_signal)
 
                 # BGP/ASN
                 if enable_bgp:
@@ -310,7 +309,7 @@ class perform_site_check(text_json_diff_processor):
                     elif using_socks5_proxy and not bgp_step.supports_socks5:
                         skipped_steps.append(("BGP/ASN Information", "BGP lookups not compatible with SOCKS5 proxy"))
                     else:
-                        scans.append(bgp_step.scan_bgp(ip_address, watch_uuid, update_signal))
+                        scans['bgp'] = bgp_step.scan_bgp(ip_address, watch_uuid, update_signal)
 
                 # OS Detection
                 if enable_os_detection:
@@ -319,35 +318,35 @@ class perform_site_check(text_json_diff_processor):
                     elif using_socks5_proxy and not os_detection.supports_socks5:
                         skipped_steps.append(("OS Detection", "TTL-based fingerprinting requires raw sockets, incompatible with SOCKS5"))
                     else:
-                        scans.append(os_detection.scan_os(ip_address, watch_uuid, update_signal))
+                        scans['os'] = os_detection.scan_os(ip_address, watch_uuid, update_signal)
 
                 # Email Security
                 if enable_email_security:
                     if using_socks5_proxy and not email_security.supports_socks5:
                         skipped_steps.append(("Email Security (SPF/DMARC/DKIM)", "DNS-based queries (UDP) not compatible with SOCKS5"))
                     else:
-                        scans.append(email_security.scan_email_security(hostname, dns_resolver, watch_uuid, update_signal))
+                        scans['email_security'] = email_security.scan_email_security(hostname, dns_resolver, watch_uuid, update_signal)
 
                 # DNSSEC
                 if enable_dnssec:
                     if using_socks5_proxy and not dnssec.supports_socks5:
                         skipped_steps.append(("DNSSEC Validation", "DNS queries (UDP) not compatible with SOCKS5"))
                     else:
-                        scans.append(dnssec.scan_dnssec(hostname, dns_resolver, watch_uuid, update_signal))
+                        scans['dnssec'] = dnssec.scan_dnssec(hostname, dns_resolver, watch_uuid, update_signal)
 
                 # SSH Fingerprinting
                 if enable_ssh:
                     if using_socks5_proxy and not ssh_fingerprint.supports_socks5:
                         skipped_steps.append(("SSH Fingerprinting", "SSH connections not compatible with SOCKS5"))
                     else:
-                        scans.append(ssh_fingerprint.scan_ssh(hostname, 22, 5, proxy_url, watch_uuid, update_signal))
+                        scans['ssh'] = ssh_fingerprint.scan_ssh(hostname, 22, 5, proxy_url, watch_uuid, update_signal)
 
                 # SMTP Fingerprinting
                 if enable_smtp:
                     if using_socks5_proxy and not smtp_fingerprint.supports_socks5:
                         skipped_steps.append(("SMTP/Email Server Fingerprinting", "SMTP connections not compatible with SOCKS5"))
                     else:
-                        scans.append(smtp_fingerprint.scan_smtp_mx_records(mx_records, dns_resolver, [25, 587, 465], 5, proxy_url, smtp_ehlo_hostname, watch_uuid, update_signal))
+                        scans['smtp'] = smtp_fingerprint.scan_smtp_mx_records(mx_records, dns_resolver, [25, 587, 465], 5, proxy_url, smtp_ehlo_hostname, watch_uuid, update_signal)
 
                 # MAC address lookup (always enabled for local network detection)
                 if not ip_address:
@@ -355,43 +354,25 @@ class perform_site_check(text_json_diff_processor):
                 elif using_socks5_proxy and not mac_lookup.supports_socks5:
                     skipped_steps.append(("MAC Address Lookup", "Layer 2 local network only, not compatible with SOCKS5"))
                 else:
-                    scans.append(mac_lookup.scan_mac(ip_address, watch_uuid, update_signal))
+                    scans['mac'] = mac_lookup.scan_mac(ip_address, watch_uuid, update_signal)
 
                 # Launch all remaining scans concurrently
-                if scans:
-                    results = await asyncio.gather(*scans, return_exceptions=True)
+                results = dict(zip(scans, await asyncio.gather(*scans.values(), return_exceptions=True)))
 
-                    # Unpack results based on which scans were enabled
-                    # Note: dns_results already populated above
-                    idx = 0
-                    whois_data = results[idx] if enable_whois else None
-                    idx += 1 if enable_whois else 0
-                    http_fingerprint_data = results[idx] if enable_http else None
-                    idx += 1 if enable_http else 0
-                    tls_results = results[idx] if enable_tls else None
-                    idx += 1 if enable_tls else 0
-                    open_ports = results[idx] if enable_portscan else None
-                    idx += 1 if enable_portscan else 0
-                    traceroute_hops = results[idx] if enable_traceroute else None
-                    idx += 1 if enable_traceroute else 0
-                    bgp_data = results[idx] if enable_bgp else None
-                    idx += 1 if enable_bgp else 0
-                    os_data = results[idx] if enable_os_detection else None
-                    idx += 1 if enable_os_detection else 0
-                    email_security_data = results[idx] if enable_email_security else None
-                    idx += 1 if enable_email_security else 0
-                    dnssec_data = results[idx] if enable_dnssec else None
-                    idx += 1 if enable_dnssec else 0
-                    ssh_data = results[idx] if enable_ssh else None
-                    idx += 1 if enable_ssh else 0
-                    smtp_data = results[idx] if enable_smtp else None
-                    idx += 1 if enable_smtp else 0
-                    mac_data = results[idx]  # Always runs
-                else:
-                    # No scans enabled
-                    dns_results = whois_data = http_fingerprint_data = tls_results = None
-                    open_ports = traceroute_hops = bgp_data = os_data = mac_data = None
-                    email_security_data = dnssec_data = ssh_data = smtp_data = None
+                # None for a step that is off or was skipped
+                # Note: dns_results already populated above
+                whois_data = results.get('whois')
+                http_fingerprint_data = results.get('http')
+                tls_results = results.get('tls')
+                open_ports = results.get('portscan')
+                traceroute_hops = results.get('traceroute')
+                bgp_data = results.get('bgp')
+                os_data = results.get('os')
+                email_security_data = results.get('email_security')
+                dnssec_data = results.get('dnssec')
+                ssh_data = results.get('ssh')
+                smtp_data = results.get('smtp')
+                mac_data = results.get('mac')
 
             else:  # scan_mode == "serial"
                 logger.info("Starting SERIAL reconnaissance scans...")
