@@ -46,6 +46,7 @@ async def scan_tls(hostname, port=443, watch_uuid=None, update_signal=None, vuln
             ScanCommand.TLS_1_1_CIPHER_SUITES,
             ScanCommand.TLS_1_2_CIPHER_SUITES,
             ScanCommand.TLS_1_3_CIPHER_SUITES,
+            ScanCommand.SUPPORTED_GROUPS,  # Post-quantum key exchange
         }
 
         # Add vulnerability scans if enabled - AUTOMATICALLY discover all security checks
@@ -215,6 +216,18 @@ def format_tls_results(ssl_results, expire_warning_days=3, watch_uuid=None, upda
                     lines.append(f"  {tls_version.replace('_', ' ')}:")
                     for cipher in cipher_result.accepted_cipher_suites:
                         lines.append(f"    - {cipher.cipher_suite.name}")
+
+        # Post-quantum key exchange. Only yes or no, not the groups: one that timed out counts as not supported,
+        # the list would not be the same on every check
+        groups_scan_attempt = getattr(scan_result.scan_result, 'supported_groups', None)
+        if groups_scan_attempt and groups_scan_attempt.result:
+            groups_result = groups_scan_attempt.result
+            lines.append("")
+            if groups_result.supports_post_quantum_key_exchange:
+                lines.append("Post-Quantum Key Exchange: ✓ Supported")
+            else:
+                reason = " (needs TLS 1.3)" if groups_result.supported_post_quantum_groups is None else ""
+                lines.append(f"Post-Quantum Key Exchange: ⚠ Not supported{reason}, traffic recorded today could be decrypted by a future quantum computer")
 
         # Vulnerability Scan Results (if enabled) - GENERIC PARSER
         vulnerabilities = []
