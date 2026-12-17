@@ -45,6 +45,7 @@ Then see your full OSINT report as a text change which can be easily connected t
 - Vulnerability Scanning (Heartbleed, ROBOT, CCS Injection, CRIME, etc.)
 - HTTP Security Headers (HSTS)
 - SSH Fingerprinting (banner, version, host keys, algorithms)
+- Post-Quantum Key Exchange (warns when SSH or TLS does not support it)
 - SMTP Security (encryption, authentication methods)
 
 **Application Layer**
