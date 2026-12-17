@@ -71,6 +71,16 @@ class processor_settings_form(processor_text_json_diff_form):
         default=False
     )
 
+    # Only shown when the port scan is on, see the <style> in extra_form_content()
+    processor_config_portscan_range = RadioField(
+        _l('Ports to check'),
+        choices=[
+            ('common', _l('Check common ports')),
+            ('all', _l('Check all ports (1-65535) - warning: takes a long time and may be seen as abuse, be careful'))
+        ],
+        default='common'
+    )
+
     processor_config_enable_traceroute = BooleanField(
         _l('Traceroute'),
         default=True
@@ -225,7 +235,21 @@ class processor_settings_form(processor_text_json_diff_form):
             <div class="pure-control-group">
                 {{ render_checkbox_field(form.processor_config_enable_portscan) }}
                 <span class="pure-form-message-inline">
-                    Port scanning: Check common service ports (HTTP, HTTPS, SSH, FTP, etc.)
+                    Port scanning: Check which TCP ports are open (HTTP, HTTPS, SSH, FTP, etc.)
+                </span>
+            </div>
+
+            <style>
+                /* Which ports to check is only a question when the port scan is on */
+                fieldset:has(#processor_config_enable_portscan:not(:checked)) .osint-portscan-range { display: none; }
+            </style>
+            <div class="pure-control-group osint-portscan-range" style="margin-left: 25px;">
+                <fieldset class="pure-group inline-radio">
+                    {{ render_field(form.processor_config_portscan_range) }}
+                </fieldset>
+                <span class="pure-form-message-inline">
+                    * A port must respond in under 2 seconds to register. With all ports, the less common ones get less time, depending on how fast the host responds.<br>
+                    <strong>⚠️ All ports:</strong> can add several minutes to every check. Only scan hosts you are allowed to scan.
                 </span>
             </div>
 

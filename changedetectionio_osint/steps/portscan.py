@@ -4,6 +4,7 @@ Fast asyncio-based TCP connect port scanning
 """
 
 import asyncio
+import time
 # SOCKS5 proxy support: Port scanning not compatible with SOCKS5
 supports_socks5 = False
 from loguru import logger
@@ -24,6 +25,23 @@ COMMON_PORTS = [
     1524, 1645, 1646, 1649, 1677, 1812, 1813, 2000, 2049, 2086, 2101, 2119, 2121, 2135,
     2401, 2430, 2431, 2432, 2433, 2583, 2600, 2601
 ]
+
+# Every TCP port there is, 0 is reserved
+ALL_PORTS = range(1, 65536)
+
+# Connections open at the same time. Each one is a file descriptor (often limited to 1024 per process), and
+# a port that could not be checked because they ran out would look closed.
+MAX_CONCURRENT_CONNECTIONS = 200
+
+# How long a port has to respond, in seconds
+RESPONSE_TIMEOUT = 2.0
+# In a scan of all ports the well known ones go first, with RESPONSE_TIMEOUT. How fast those respond decides how
+# long the other ports get: several times the slowest response, between these two.
+ADAPTIVE_TIMEOUT_MIN = 0.1
+ADAPTIVE_TIMEOUT_MAX = 1.0
+ADAPTIVE_TIMEOUT_FACTOR = 3
+# Not one well known port responded (everything is filtered), there is nothing to go by
+UNKNOWN_HOST_TIMEOUT = 0.5
 
 # Service name mapping for common ports (extracted from /etc/services)
 PORT_SERVICES = {
@@ -55,13 +73,31 @@ PORT_SERVICES = {
 }
 
 
+def ports_for_range(portscan_range):
+    """The ports to scan for the 'portscan_range' setting: 'all', anything else is the common ports."""
+    return ALL_PORTS if portscan_range == 'all' else COMMON_PORTS
+
+
+def adaptive_timeout(response_times):
+    """
+    How long to wait for a port of a host that responded this fast before, and how often to try.
+
+    A short timeout gives up before the system sends a lost packet again (after 1 second), an open port would be
+    missing from the report now and then. So a port gets a second try when there is time for it.
+    """
+    if not response_times:
+        return UNKNOWN_HOST_TIMEOUT, 1
+    timeout = min(max(max(response_times) * ADAPTIVE_TIMEOUT_FACTOR, ADAPTIVE_TIMEOUT_MIN), ADAPTIVE_TIMEOUT_MAX)
+    return timeout, 2 if timeout * 2 <= ADAPTIVE_TIMEOUT_MAX else 1
+
+
 async def scan_ports(ip_address, ports=None, watch_uuid=None, update_signal=None):
     """
     Perform fast TCP connect port scan
 
     Args:
         ip_address: Target IP address
-        ports: List of ports to scan (default: common service ports)
+        ports: Ports to scan (default: common service ports)
         watch_uuid: Optional watch UUID for status updates
         update_signal: Optional blinker signal for status updates
 
@@ -75,25 +111,50 @@ async def scan_ports(ip_address, ports=None, watch_uuid=None, update_signal=None
         # Use ports from /etc/services
         ports = COMMON_PORTS
 
-    async def check_port(host, port, timeout=0.5):
-        """Fast TCP connect scan for a single port"""
-        try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port),
-                timeout=timeout
-            )
+    open_ports = []
+    response_times = []
+
+    async def check_port(port, timeout, tries):
+        """TCP connect to a single port"""
+        for _ in range(tries):
+            started = time.monotonic()
+            try:
+                _reader, writer = await asyncio.wait_for(asyncio.open_connection(ip_address, port), timeout=timeout)
+            except ConnectionRefusedError:
+                # Closed, but the host responded
+                response_times.append(time.monotonic() - started)
+                return
+            except asyncio.TimeoutError:
+                # Filtered, or a packet was lost
+                continue
+            except Exception:
+                # Not a bare except: being cancelled (the check ran out of time) has to stop the scan
+                return
+            response_times.append(time.monotonic() - started)
+            open_ports.append(port)
             writer.close()
-            await writer.wait_closed()
-            return port
-        except:
-            return None
+            return
 
-    # Scan all ports in parallel
-    scan_tasks = [check_port(ip_address, port) for port in ports]
-    scan_results = await asyncio.gather(*scan_tasks)
-    open_ports = sorted([p for p in scan_results if p is not None])
+    async def check_ports(ports, timeout, tries=1):
+        """Check the ports in parallel, each worker takes the next port that is left"""
+        remaining = iter(ports)
 
-    return open_ports
+        async def worker():
+            for port in remaining:
+                await check_port(port, timeout, tries)
+
+        await asyncio.gather(*(worker() for _ in range(min(MAX_CONCURRENT_CONNECTIONS, len(ports)))))
+
+    if ports is ALL_PORTS:
+        well_known = set(COMMON_PORTS) | set(PORT_SERVICES)
+        await check_ports(sorted(well_known), RESPONSE_TIMEOUT)
+        timeout, tries = adaptive_timeout(response_times)
+        logger.debug(f"Port scan of {ip_address}: {timeout:.2f}s per port, {tries} tries")
+        await check_ports([port for port in ports if port not in well_known], timeout, tries)
+    else:
+        await check_ports(ports, RESPONSE_TIMEOUT)
+
+    return sorted(open_ports)
 
 
 def format_portscan_results(open_ports):
